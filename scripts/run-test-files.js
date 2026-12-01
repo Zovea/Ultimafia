@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Run each Mocha test file in its own process, with bounded concurrency.
+// Run each test file in its own process, with bounded concurrency.
 //
 // Mocha's --parallel pool reuses worker processes. Several suites here patch
 // Module.prototype.require, replace model methods and swap module exports, and
@@ -79,38 +79,55 @@ function count(output, label) {
 
 function run(file, slot) {
   return new Promise((resolve) => {
-    const child = spawn(
-      process.execPath,
-      [
-        mocha,
-        ...requires.flatMap((r) => ["--require", r]),
-        "--timeout",
-        "10000",
-        "--exit",
-        file,
-      ],
-      {
-        cwd: root,
-        env: {
-          ...process.env,
-          NODE_ENV: "test",
-          MOCHA_WORKER_ID: String(slot),
-        },
-        stdio: ["ignore", "pipe", "pipe"],
-      }
-    );
+    const native = file.endsWith(".node.test.js");
+    const preload = requires.flatMap((r) => ["--require", r]);
+    const args = native
+      ? [
+          ...preload,
+          "--test",
+          // The outer runner already isolates this file in a child process.
+          "--experimental-test-isolation=none",
+          "--test-reporter=tap",
+          "--test-timeout=10000",
+          "--test-force-exit",
+          "--",
+          file,
+        ]
+      : [mocha, ...preload, "--timeout", "10000", "--exit", file];
+    const child = spawn(process.execPath, args, {
+      cwd: root,
+      env: {
+        ...process.env,
+        NODE_ENV: "test",
+        MOCHA_WORKER_ID: String(slot),
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
 
     let output = "";
-    child.stdout.setEncoding("utf8").on("data", (data) => (output += data));
+    let stdout = "";
+    child.stdout.setEncoding("utf8").on("data", (data) => {
+      output += data;
+      if (native) stdout += data;
+    });
     child.stderr.setEncoding("utf8").on("data", (data) => (output += data));
 
     child.on("close", (code, signal) => {
-      const passing = count(output, "passing");
-      const failing = count(output, "failing");
+      // Node's TAP summary reports cancellations (including timeouts) separately.
+      const tap = native
+        ? /^# pass (\d+)\r?\n# fail (\d+)\r?\n# cancelled (\d+)\r?$/m.exec(stdout)
+        : null;
+      const passing = native ? Number(tap?.[1] ?? 0) : count(output, "passing");
+      const failing = native
+        ? Number(tap?.[2] ?? 0) + Number(tap?.[3] ?? 0)
+        : count(output, "failing");
       passedTests += passing;
       failedTests += failing;
 
-      if (code === 0) {
+      if (native && !tap && code === 0) {
+        output += "\nNode exited successfully without a TAP summary.\n";
+      }
+      if (code === 0 && (!native || (tap && failing === 0))) {
         console.log(`ok   ${relative(file)} (${passing} passing)`);
       } else {
         failedFiles++;
