@@ -1320,7 +1320,7 @@ function Post(props) {
                   groups={postInfo.author.groups}
                   vanityUrl={postInfo.author.vanityUrl}
                   includeMiniprofile
-                  large
+                  large={itemType === "thread"}
                   subContent={authorSubContent}
                 />
               </div>

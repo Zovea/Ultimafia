@@ -473,6 +473,10 @@
   border: 1px solid var(--scheme-color-border);
 }
 
+.thread-wrapper .post.reply .forum-author-banner {
+  max-height: 3rem;
+}
+
 .thread-wrapper .forum-author-meta {
   font-size: 12px;
   line-height: 1.2;
