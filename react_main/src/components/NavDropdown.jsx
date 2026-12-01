@@ -26,7 +26,8 @@ export default function NavDropdown({
   const inGame = useContext(InGameContext);
   const isMobile = useIsPhoneDevice();
   const open = Boolean(anchorEl);
-  const menuId = `nav-menu-${label || triggerAriaLabel || "custom"}`;
+  const menuId = `nav-menu-${(label || triggerAriaLabel || "mobile").replace(/\s+/g, "-")}`;
+  const triggerId = `${menuId}-trigger`;
 
   const allItems = groups
     ? groups.reduce((acc, group, groupIndex) => {
@@ -77,7 +78,8 @@ export default function NavDropdown({
   };
 
   const menuTriggerProps = {
-    "aria-haspopup": "true",
+    id: triggerId,
+    "aria-haspopup": "menu",
     "aria-expanded": open,
     "aria-controls": open ? menuId : undefined,
     onClick: handleClick,
@@ -119,10 +121,10 @@ export default function NavDropdown({
     <>
       {triggerContent}
       <Menu
-        id={menuId}
         anchorEl={anchorEl}
         open={open}
         onClose={handleClose}
+        MenuListProps={{ id: menuId, "aria-labelledby": triggerId }}
         disableScrollLock={true}
         anchorOrigin={{
           vertical: "bottom",
@@ -148,9 +150,10 @@ export default function NavDropdown({
             return <Divider key={`divider-${index}`} />;
           }
 
-          const menuItem = (
+          return (
             <MenuItem
               key={item.path || item.text || index}
+              {...(item.path && { component: NavLink, to: item.path })}
               onClick={() => handleMenuItemClick(item)}
               selected={location.pathname === item.path}
             >
@@ -162,22 +165,6 @@ export default function NavDropdown({
               {item.text}
             </MenuItem>
           );
-
-          if (item.path) {
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                style={{
-                  color: "inherit",
-                }}
-              >
-                {menuItem}
-              </NavLink>
-            );
-          } else {
-            return menuItem;
-          }
         })}
       </Menu>
     </>
