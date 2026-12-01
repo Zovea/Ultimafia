@@ -43,16 +43,33 @@ import HostChess from "./gameTypeHostForms/HostChess";
 import { useIsPhoneDevice } from "hooks/useIsPhoneDevice";
 import { getSetupBackgroundColor } from "pages/Play/LobbyBrowser/gameRowColors";
 
-export default function HostGameDialogue({ open, setOpen, setup, preSelectedDeck, defaultLobby }) {
+export default function HostGameDialogue({
+  open,
+  setOpen,
+  setup,
+  preSelectedDeck,
+  defaultLobby,
+  competitiveRound,
+}) {
   const user = useContext(UserContext);
   const errorAlert = useErrorAlert();
   const [hostError, setHostError] = useState("");
   const [hosting, setHosting] = useState(false);
   const hostRequest = useRef(new LatestRequest());
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     setHostError("");
-    hostRequest.current.invalidate();
+    const request = hostRequest.current;
+    request.invalidate();
+    return () => request.invalidate();
   }, [open]);
 
   function hostErrorText(error) {
@@ -75,7 +92,7 @@ export default function HostGameDialogue({ open, setOpen, setup, preSelectedDeck
   function GameTypeHostForm(gameType) {
     switch (gameType) {
       case "Mafia":
-        return [...HostMafia(), true];
+        return [...HostMafia(competitiveRound), true];
       case "Jotto":
         return [...HostJotto(), true];
       case "Acrotopia":
@@ -130,7 +147,7 @@ export default function HostGameDialogue({ open, setOpen, setup, preSelectedDeck
       }
       updateFormFields({ type: "setFields", fields: newFormFields });
     },
-    [setup.gameType, preSelectedDeck, defaultLobby]
+    [setup.gameType, preSelectedDeck, defaultLobby, competitiveRound]
   );
 
   function getFormFieldValue(ref) {
@@ -164,7 +181,9 @@ export default function HostGameDialogue({ open, setOpen, setup, preSelectedDeck
         if (request.isCurrent()) setHostError(text);
         else errorAlert(text);
       })
-      .finally(() => setHosting(false));
+      .finally(() => {
+        if (mounted.current) setHosting(false);
+      });
   };
 
   const lobby = getFormFieldValue("lobby");

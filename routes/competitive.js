@@ -470,7 +470,33 @@ router.get("/roundInfo", async function (req, res) {
     const roundNumber = req.query.roundNumber
       ? Number.parseInt(req.query.roundNumber)
       : null;
-    res.json(await redis.getCompRoundInfo(seasonNumber, roundNumber));
+    const roundInfo = await redis.getCompRoundInfo(seasonNumber, roundNumber);
+    if (req.query.includeHosting !== "true") {
+      res.json(roundInfo);
+      return;
+    }
+
+    if (!roundInfo.round || roundInfo.round.completed || roundInfo.seasonPaused) {
+      res.json({ ...roundInfo, hostableSetupIds: [] });
+      return;
+    }
+
+    const current = seasonNumber || roundNumber
+      ? await redis.getCompRoundInfo()
+      : roundInfo;
+    const canHostThisRound =
+      current.round &&
+      !current.round.completed &&
+      !current.seasonPaused &&
+      current.seasonNumber === roundInfo.seasonNumber &&
+      current.round.number === roundInfo.round.number;
+    const hostableSetupIds = canHostThisRound
+      ? current.allowedSetups
+          .filter((setup) => setup?.id && setup.gameType === "Mafia")
+          .map((setup) => setup.id)
+      : [];
+
+    res.json({ ...roundInfo, hostableSetupIds });
   } catch (e) {
     logger.error(e);
     errors.serverError(res, "Could not load current round info. Please refresh and try again.");

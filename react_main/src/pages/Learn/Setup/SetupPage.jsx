@@ -54,6 +54,8 @@ import { NameWithAvatar } from "pages/User/UserWidgets";
 import { TextEditor } from "components/Form";
 import CustomMarkdown from "components/CustomMarkdown";
 import { Loading } from "components/Loading";
+import { filterProfanity } from "components/Basic";
+import { GuestAuthButtons } from "components/GuestAuthButtons";
 import { VoteWidget } from "components/VoteWidget";
 import {
   getRowStubColor,
@@ -70,12 +72,73 @@ import { useIsPhoneDevice } from "hooks/useIsPhoneDevice";
 import TwoPanelLayout from "components/SetupProfileLayout";
 
 export default function Setups() {
+  const user = useContext(UserContext);
+  const { setupId } = useParams();
+
+  if (!setupId) return <Navigate to="/learn/games" replace />;
+  if (!user.loaded) return <Loading small />;
+
   return (
-    <>
-      <div className="inner-content">
-        <SetupPage />
-      </div>
-    </>
+    <div className="inner-content">
+      {user.loggedIn ? (
+        <SetupPage key={setupId} />
+      ) : (
+        <PublicSetupProfile key={setupId} setupId={setupId} />
+      )}
+    </div>
+  );
+}
+
+function PublicSetupProfile({ setupId }) {
+  const user = useContext(UserContext);
+  const isPhoneDevice = useIsPhoneDevice();
+  const [setup, setSetup] = useState(null);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    axios
+      .get("/api/setup/" + encodeURIComponent(setupId) + "/preview", {
+        signal: controller.signal,
+      })
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        setSetup({ ...data, roles: JSON.parse(data.roles) });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setLoadError(
+          error.response?.status === 404
+            ? "This setup is unavailable."
+            : "Could not load this setup. Please refresh and try again."
+        );
+      });
+    return () => controller.abort();
+  }, [setupId]);
+
+  if (!setup && !loadError) return <Loading small />;
+
+  return (
+    <Stack spacing={2} sx={{ textAlign: "start" }}>
+      <Link component={RouterLink} to="/play/host">
+        Browse Setups
+      </Link>
+      {loadError ? (
+        <Typography role="status">{loadError}</Typography>
+      ) : (
+        <>
+          <Typography variant="h1">
+            {filterProfanity(setup.name, user.settings)}
+          </Typography>
+          <Typography>
+            {setup.gameType} · {setup.total} players
+          </Typography>
+          <FullRoleList setup={setup} compact={isPhoneDevice} />
+          <Typography>Sign in for full setup details and to host a game.</Typography>
+          <GuestAuthButtons />
+        </>
+      )}
+    </Stack>
   );
 }
 
@@ -152,6 +215,7 @@ export function SetupPage() {
   const { setupId } = useParams();
 
   const [setup, setSetup] = useState();
+  const [setupLoadError, setSetupLoadError] = useState("");
   const [gameType, setGameType] = useState("");
   const [currentVersionNum, setCurrentVersionNum] = useState(0);
   const [selectedVersionNum, setSelectedVersionNum] = useState(0);
@@ -195,10 +259,12 @@ export function SetupPage() {
   const headerTextShadow = isLightMode ? "none" : "0 1px 3px rgba(0,0,0,0.75)";
 
   useEffect(() => {
+    const controller = new AbortController();
     if (setupId) {
       axios
-        .get(`/api/setup/${setupId}`, { headers: { includeStats: true } })
+        .get(`/api/setup/${setupId}`, { headers: { includeStats: true }, signal: controller.signal })
         .then((res) => {
+          if (controller.signal.aborted) return;
           let setup = res.data;
           setup.roles = JSON.parse(setup.roles);
           setSetup(res.data);
@@ -226,8 +292,17 @@ export function SetupPage() {
               setDiff(JSON.parse(changelog));
             }
           }
+        })
+        .catch((error) => {
+          if (controller.signal.aborted) return;
+          setSetupLoadError(
+            error.response?.status === 404
+              ? "This setup is unavailable."
+              : "Could not load this setup. Please refresh and try again."
+          );
         });
     }
+    return () => controller.abort();
   }, [setupId]);
 
   useEffect(() => {
@@ -275,10 +350,15 @@ export function SetupPage() {
     }
   }, [setupId, tabValue, shouldDisplayChangelog, currentVersionNum, versionHistory]);
 
-  if (user.loaded && !user.loggedIn) return <Navigate to="/play" />;
-  if (!setupId) return <Navigate to="/learn/games" replace />;
-
-  if (!setup || !user.loaded) return <Loading small />;
+  if (setupLoadError) {
+    return (
+      <Stack spacing={1}>
+        <Typography role="status">{setupLoadError}</Typography>
+        <Link component={RouterLink} to="/play/host">Browse Setups</Link>
+      </Stack>
+    );
+  }
+  if (!setup) return <Loading small />;
 
   let commentLocation = `setup/${setupId}`;
   const isSetupCreator = user.loggedIn && setup?.creator && user.id === setup.creator.id;

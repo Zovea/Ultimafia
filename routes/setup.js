@@ -191,6 +191,13 @@ router.get("/search", async function (req, res) {
       const options = Array.isArray(req.query.option)
         ? req.query.option
         : [req.query.option];
+      if (
+        (!userId || !sessionUserId) &&
+        options.some((option) => ["favorites", "yours"].includes(String(option).toLowerCase()))
+      ) {
+        res.send({ setups: [], pages: 0 });
+        return;
+      }
       await Promise.all(
         options.map(async (option) => {
           switch (option.toLowerCase()) {
@@ -602,6 +609,29 @@ router.get("/:id/lineage", async function (req, res) {
   } catch (e) {
     logger.error(e);
     errors.serverError(res, "Failed to load setup lineage. Please refresh and try again.");
+  }
+});
+
+router.get("/:id/preview", async function (req, res) {
+  try {
+    const setup = await models.Setup.findOne({
+      id: req.params.id,
+      creator: { $exists: true },
+    })
+      .select("id name gameType roles closed useRoleGroups roleGroupSizes count total -_id")
+      .populate({ path: "creator", select: "_id", match: { deleted: { $ne: true } } })
+      .lean();
+
+    if (!setup?.creator) {
+      errors.notFound(res, "This setup is unavailable.");
+      return;
+    }
+
+    delete setup.creator;
+    res.json(setup);
+  } catch (e) {
+    logger.error(e);
+    errors.serverError(res, "Failed to load setup preview. Please refresh and try again.");
   }
 });
 

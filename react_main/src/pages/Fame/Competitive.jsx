@@ -22,6 +22,8 @@ import {
 import { NameWithAvatar, Avatar } from "../User/UserWidgets";
 import { useIsPhoneDevice } from "hooks/useIsPhoneDevice";
 import Setup from "components/Setup";
+import { filterProfanity } from "components/Basic";
+import { useViewActive } from "hooks/useViewActivity";
 import { Loading } from "components/Loading";
 import { GameRow } from "pages/Play/LobbyBrowser/GameRow";
 import { Link, useSearchParams } from "react-router-dom";
@@ -32,18 +34,33 @@ import { formatUTCDateOnly, formatUTCDateTime } from "utils";
 
 export const QUERY_PARAM_SEASON = "season";
 export const QUERY_PARAM_ROUND = "round";
+const QUERY_PARAM_TAB = "tab";
 
 const POINTS_ICON = require(`images/points.png`);
 const PRESTIGE_ICON = require(`images/prestige.png`);
 
 const ITEMS_PER_PAGE_OPTIONS = [10, 25, 50, 100];
+const HostGameDialogue = React.lazy(() => import("components/HostGameDialogue"));
 
-function Overview({ roundInfo, seasonInfo }) {
+function Overview({ roundInfo, seasonInfo, visible }) {
   const isPhoneDevice = useIsPhoneDevice();
   const [userSearch, setUserSearch] = useState("");
   const [pageNumSeason, setPageNumSeason] = useState(1);
   const [pageNumRound, setPageNumRound] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(ITEMS_PER_PAGE_OPTIONS[0]);
+  const user = useContext(UserContext);
+  const viewActive = useViewActive();
+  const [hostSetup, setHostSetup] = useState(null);
+  const { number: viewedRound } = roundInfo.round;
+  const hostableSetupIds = roundInfo.hostableSetupIds ?? [];
+  const competitiveRound = React.useMemo(
+    () => ({ seasonNumber: roundInfo.seasonNumber, roundNumber: viewedRound }),
+    [roundInfo.seasonNumber, viewedRound]
+  );
+
+  useEffect(() => {
+    if (!visible || !viewActive || !user.loggedIn) setHostSetup(null);
+  }, [visible, viewActive, user.loggedIn]);
 
   const userMatch = (user) => {
     if (userSearch === "") {
@@ -72,8 +89,82 @@ function Overview({ roundInfo, seasonInfo }) {
     setPageNumRound(1);
   }
 
+  function renderRoundSetups(roundNumber, setupNumbers) {
+    const isViewedRound = roundNumber === viewedRound;
+    return (
+      <Stack spacing={1} sx={{ alignItems: "center" }}>
+        <Typography variant="h3">Round {roundNumber} setups</Typography>
+        {setupNumbers.map((setupNumber, index) => {
+          const setup = seasonInfo.setups[setupNumber];
+          if (!setup?.id) return null;
+          const playCount = roundInfo.setupPlayCounts?.[setup.id] ?? 0;
+          const canHost = isViewedRound && hostableSetupIds.includes(setup.id);
+
+          return (
+            <Stack
+              direction="row"
+              alignItems="center"
+              spacing={1}
+              key={setup.id + "-" + index}
+              sx={{ width: "100%" }}
+            >
+              <Setup setup={setup} linkToProfile />
+              {isViewedRound && (
+                <Tooltip title="Completed games this round">
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
+                  >
+                    {playCount}
+                  </Typography>
+                </Tooltip>
+              )}
+              {canHost && user.loggedIn && (
+                <Button
+                  size="small"
+                  aria-label={"Host " + filterProfanity(setup.name, user.settings)}
+                  onClick={() => setHostSetup(setup)}
+                >
+                  Host
+                </Button>
+              )}
+            </Stack>
+          );
+        })}
+      </Stack>
+    );
+  }
+
   return (
     <Stack direction="column" spacing={1}>
+      <Paper elevation={2} sx={{ p: 2 }}>
+        <Stack spacing={1}>
+          {renderRoundSetups(viewedRound, seasonInfo.setupOrder[viewedRound - 1] ?? [])}
+          {!hostableSetupIds.length && (
+            <Typography variant="body2" color="text.secondary">
+              Competitive hosting is unavailable for this round.
+            </Typography>
+          )}
+          {!!hostableSetupIds.length && user.loaded && !user.loggedIn && (
+            <Typography variant="body2" color="text.secondary">
+              Sign in to host a competitive game.
+            </Typography>
+          )}
+        </Stack>
+      </Paper>
+      {visible && viewActive && user.loggedIn && hostSetup &&
+        hostableSetupIds.includes(hostSetup.id) && (
+          <React.Suspense fallback={<Loading small />}>
+            <HostGameDialogue
+              key={hostSetup.id}
+              open
+              setOpen={() => setHostSetup(null)}
+              setup={hostSetup}
+              competitiveRound={competitiveRound}
+            />
+          </React.Suspense>
+        )}
       <Stack direction="row" spacing={1} sx={{
         alignItems: "center",
         justifyContent: isPhoneDevice ? "center" : "space-between",
@@ -271,59 +362,19 @@ function Overview({ roundInfo, seasonInfo }) {
           </Paper>
         </Grid2>
       </Grid2>
-      <Paper elevation={2} sx={{
-        p: 2,
-      }}>
-        <Grid2 container columns={isPhoneDevice ? 1 : 3} spacing={1}>
-          {seasonInfo.setupOrder.map((roundSetups, i) => (
-            <Grid2 size={1}>
-              <Stack direction="column" spacing={1} key={i} sx={{
-                alignItems: "center",
-              }}>
-                <Typography variant="h3">Round {i + 1}</Typography>
-                {roundSetups.map((setupNumber) => {
-                  const setup = seasonInfo.setups[setupNumber];
-                  // Only show play counts for the currently selected/viewed round
-                  const isViewedRound =
-                    roundInfo.round && i + 1 === roundInfo.round.number;
-                  const playCount = isViewedRound
-                    ? roundInfo.setupPlayCounts?.[setup.id] ?? 0
-                    : null;
-                  return (
-                    <Stack
-                      direction="row"
-                      spacing={1}
-                      key={setup.id}
-                      sx={{
-                        alignItems: "center",
-                        justifyContent: "center",
-                        width: "100%",
-                      }}
-                    >
-                      <Setup setup={setup} />
-                      {playCount !== null && (
-                        <Tooltip title="Completed games this round">
-                          <Typography
-                            variant="body2"
-                            color="text.secondary"
-                            sx={{
-                              lineHeight: 1,
-                              whiteSpace: "nowrap",
-                              fontVariantNumeric: "tabular-nums",
-                            }}
-                          >
-                            {playCount}
-                          </Typography>
-                        </Tooltip>
-                      )}
-                    </Stack>
-                  );
-                })}
-              </Stack>
-            </Grid2>
-          ))}
-        </Grid2>
-      </Paper>
+      {seasonInfo.setupOrder.length > 1 && (
+        <Paper elevation={2} sx={{ p: 2 }}>
+          <Grid2 container columns={isPhoneDevice ? 1 : 3} spacing={1}>
+            {seasonInfo.setupOrder.map((roundSetups, i) =>
+              i + 1 === viewedRound ? null : (
+                <Grid2 size={1} key={i}>
+                  {renderRoundSetups(i + 1, roundSetups)}
+                </Grid2>
+              )
+            )}
+          </Grid2>
+        </Paper>
+      )}
     </Stack>
   );
 }
@@ -554,10 +605,10 @@ function SeasonRoundSelect({ seasonNumber, roundNumber, setSearchParams }) {
 }
 
 export default function Competitive() {
-  const [tab, setTab] = useState("overview");
   const [searchParams, setSearchParams] = useSearchParams();
-  const [currentRoundInfo, setCurrentRoundInfo] = useState(null);
-  const [currentSeasonInfo, setCurrentSeasonInfo] = useState(null);
+  const [roundResult, setRoundResult] = useState(null);
+  const [seasonResult, setSeasonResult] = useState(null);
+  const [roundRefresh, setRoundRefresh] = useState(0);
   const isPhoneDevice = useIsPhoneDevice();
   const user = useContext(UserContext);
   const errorAlert = useErrorAlert();
@@ -570,43 +621,44 @@ export default function Competitive() {
     ? Number.parseInt(searchParams.get("round"))
     : "latest";
 
-  useEffect(() => {
-    axios
-      .get(`/api/competitive/roundInfo`, {
-        params: {
-          seasonNumber: seasonNumber,
-          roundNumber: roundNumber,
-        },
-      })
-      .then((response) => {
-        setCurrentRoundInfo(response.data);
-      })
-      .catch(errorAlert);
-  }, [seasonNumber, roundNumber]);
-
-  const reloadRoundInfo = () => {
-    axios
-      .get(`/api/competitive/roundInfo`, {
-        params: {
-          seasonNumber: seasonNumber,
-          roundNumber: roundNumber,
-        },
-      })
-      .then((response) => {
-        setCurrentRoundInfo(response.data);
-      })
-      .catch(errorAlert);
-  };
+  const roundKey = String(seasonNumber) + "/" + String(roundNumber);
+  const currentRoundInfo = roundResult?.key === roundKey ? roundResult.data : null;
+  const resolvedSeason = currentRoundInfo?.seasonNumber;
+  const currentSeasonInfo = seasonResult?.number === resolvedSeason ? seasonResult?.data : null;
 
   useEffect(() => {
-    if (currentRoundInfo && currentRoundInfo.seasonNumber) {
-      axios
-        .get(`/api/competitive/season/${currentRoundInfo.seasonNumber}`)
-        .then((response) => {
-          setCurrentSeasonInfo(response.data);
-        });
-    }
-  }, [currentRoundInfo ? currentRoundInfo.seasonNumber : null]);
+    const controller = new AbortController();
+    axios
+      .get("/api/competitive/roundInfo", {
+        params: { seasonNumber, roundNumber, includeHosting: true },
+        signal: controller.signal,
+      })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setRoundResult({ key: roundKey, data });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) errorAlert(error);
+      });
+    return () => controller.abort();
+  }, [roundKey, seasonNumber, roundNumber, roundRefresh]);
+
+  const reloadRoundInfo = () => setRoundRefresh((value) => value + 1);
+
+  const seasonToLoad = roundResult?.data.seasonNumber;
+
+  useEffect(() => {
+    if (!seasonToLoad) return;
+    const controller = new AbortController();
+    axios
+      .get("/api/competitive/season/" + seasonToLoad, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setSeasonResult({ number: seasonToLoad, data });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) errorAlert(error);
+      });
+    return () => controller.abort();
+  }, [seasonToLoad]);
 
   if (!currentRoundInfo || Object.keys(currentRoundInfo).length === 0) {
     return <Loading />;
@@ -618,6 +670,17 @@ export default function Competitive() {
 
   const roundHasStarted =
     currentRoundInfo.round && currentRoundInfo.round.currentDay > 0;
+  const tab =
+    roundHasStarted && searchParams.get(QUERY_PARAM_TAB) === "history"
+      ? "gameHistory"
+      : "overview";
+
+  function handleTabChange(_, newValue) {
+    const next = new URLSearchParams(searchParams);
+    if (newValue === "gameHistory") next.set(QUERY_PARAM_TAB, "history");
+    else next.delete(QUERY_PARAM_TAB);
+    setSearchParams(next);
+  }
 
   let displayTitle = null;
   let caption = null;
@@ -792,7 +855,7 @@ export default function Competitive() {
           <Tabs
             centered
             value={tab}
-            onChange={(_, newValue) => setTab(newValue)}
+            onChange={handleTabChange}
             sx={{
               borderBottom: 1,
               borderColor: "divider",
@@ -805,8 +868,10 @@ export default function Competitive() {
           </Tabs>
           <Stack spacing={1} sx={{ display: tab === "overview" ? undefined : "none" }}>
             <Overview
+              key={resolvedSeason + "/" + currentRoundInfo.round.number}
               roundInfo={currentRoundInfo}
               seasonInfo={currentSeasonInfo}
+              visible={tab === "overview"}
             />
           </Stack>
           <Box sx={{ display: tab === "gameHistory" ? undefined : "none" }}>

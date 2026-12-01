@@ -13,6 +13,7 @@ import {
   Divider,
   Grid,
   IconButton,
+  Link,
   Stack,
   Typography,
   useMediaQuery,
@@ -26,7 +27,7 @@ import "css/roles.css";
 import { usePopover, InfoPopover } from "components/Popover";
 import { usePopoverOpen } from "hooks/usePopoverOpen";
 import { PopoverContent } from "./Popover";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 
 export default function Setup(props) {
   const user = useContext(UserContext);
@@ -292,12 +293,13 @@ export default function Setup(props) {
   }
 
   const setupName = filterProfanity(props.setup.name, user.settings);
+  const setupPage = "/learn/setup/" + props.setup.id;
 
   return (
     <>
       <InfoPopover
         {...popoverProps}
-        page={`/learn/setup/${props.setup.id}`}
+        page={setupPage}
         title={setupName}
       />
       <Card
@@ -360,9 +362,20 @@ export default function Setup(props) {
               overflowX: "hidden",
             }}
           >
-            <Typography variant="body2" className="setup-name">
-              {setupName}
-            </Typography>
+            {props.linkToProfile ? (
+              <Link
+                component={RouterLink}
+                to={setupPage}
+                variant="body2"
+                className="setup-name"
+              >
+                {setupName}
+              </Link>
+            ) : (
+              <Typography variant="body2" className="setup-name">
+                {setupName}
+              </Typography>
+            )}
             <Stack
               direction="row"
               ref={iconContainerRef}

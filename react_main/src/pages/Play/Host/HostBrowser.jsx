@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext, useReducer, useRef } from "react";
+import React, { useState, useEffect, useContext, useReducer } from "react";
 import { useLocation } from "react-router-dom";
 import { useViewNavigate as useNavigate } from "hooks/useViewActivity";
 import axios from "axios";
@@ -39,6 +39,8 @@ import {
 import GameIcon from "components/GameIcon";
 import { ActiveGameTypes, DisabledGameTypes } from "Constants";
 
+const PERSONAL_LISTS = ["Yours", "Favorites"];
+
 export default function HostBrowser(props) {
   const defaultGameType = "Mafia";
   const defaultNavLabel = "Popular";
@@ -51,10 +53,11 @@ export default function HostBrowser(props) {
   const [hostNavLabel, setHostNavLabel] = useState(defaultNavLabel);
   const [pageCount, setPageCount] = useState(1);
   const [setups, setSetups] = useState([]);
-  const isMountedRef = useRef(true);
+  const [listRefresh, setListRefresh] = useState(0);
 
   const isPhoneDevice = useIsPhoneDevice();
   const theme = useTheme();
+  const user = useContext(UserContext);
   const errorAlert = useErrorAlert();
   const location = useLocation();
   const navigate = useNavigate();
@@ -155,32 +158,36 @@ export default function HostBrowser(props) {
     setDrawerOpen(open);
   };
 
+  const personalList = PERSONAL_LISTS.includes(filters.option);
+
   useEffect(() => {
+    if (personalList && !user.loggedIn) {
+      setSetups([]);
+      setPageCount(1);
+      onHostNavClick(defaultNavLabel);
+      return;
+    }
+    const controller = new AbortController();
     const timeout = window.setTimeout(() => {
-      getSetupList(filters);
+      getSetupList(filters, controller.signal);
     }, 100);
     return () => {
       window.clearTimeout(timeout);
+      controller.abort();
     };
-  }, [filters, gameType]);
+  }, [filters, gameType, personalList, user.loggedIn, listRefresh]);
 
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
-
-  function getSetupList(filters) {
+  function getSetupList(filters, signal) {
     axios
       .get(
         `/api/setup/search?${new URLSearchParams({
           gameType: gameType,
           ...filters,
-        }).toString()}`
+        }).toString()}`,
+        { signal }
       )
       .then((res) => {
-        if (isMountedRef.current) {
+        if (!signal.aborted) {
           setSetups(res.data.setups);
           setPageCount(res.data.pages);
         }
@@ -275,7 +282,7 @@ export default function HostBrowser(props) {
     axios
       .post("/api/setup/delete", { id: setup.id })
       .then(() => {
-        getSetupList(filters);
+        setListRefresh((value) => value + 1);
       })
       .catch(errorAlert);
   }
@@ -291,16 +298,19 @@ export default function HostBrowser(props) {
 
   const hostNavTabs = (
     <Tabs
-      value={hostNavLabel}
+      value={personalList && !user.loggedIn ? defaultNavLabel : hostNavLabel}
       onChange={(_, newValue) => onHostNavClick(newValue)}
     >
-      {hostButtonLabels.map((label) => (
-        <Tab key={label} label={<div>{label}</div>} value={label} />
-      ))}
+      {hostButtonLabels
+        .filter((label) => user.loggedIn || !PERSONAL_LISTS.includes(label))
+        .map((label) => (
+          <Tab key={label} label={<div>{label}</div>} value={label} />
+        ))}
     </Tabs>
   );
 
-  const setupRows = setups.map((setup) => (
+  const visibleSetups = personalList && !user.loggedIn ? [] : setups;
+  const setupRows = visibleSetups.map((setup, index) => (
     <SetupRow
       setup={setup}
       listType={filters.option}
@@ -309,7 +319,7 @@ export default function HostBrowser(props) {
       onEdit={onEditSetup}
       onCopy={onCopySetup}
       onDel={onDelSetup}
-      odd={setups.indexOf(setup) % 2 === 1}
+      odd={index % 2 === 1}
       key={setup.id}
     />
   ));
@@ -529,7 +539,7 @@ export default function HostBrowser(props) {
         >
           <PageNav page={filters.page} maxPage={pageCount} onNav={onPageNav} />
         </Paper>
-        {selSetup && (
+        {user.loggedIn && selSetup && (
           <HostGameDialogue
             open={ishostGameDialogueOpen}
             setOpen={setIshostGameDialogueOpen}
@@ -570,7 +580,7 @@ function SetupRow(props) {
           flex: "1 1",
         }}
       >
-        <Setup setup={props.setup} />
+        <Setup setup={props.setup} linkToProfile />
       </Box>
       <Stack
         direction="row"

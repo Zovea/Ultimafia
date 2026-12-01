@@ -389,11 +389,7 @@ export function Header({ setShowAnnouncementTemporarily }) {
                 items: [
                   { text: "Play", path: "/play" },
                   { text: "Tutorial", path: "/play/tutorial" },
-                  {
-                    text: "Host",
-                    path: "/play/host",
-                    hide: !user.loggedIn,
-                  },
+                  { text: "Browse Setups", path: "/play/host" },
                   {
                     text: "Create Setup",
                     path: "/play/create",
@@ -488,7 +484,7 @@ export function Header({ setShowAnnouncementTemporarily }) {
               items={[
                 { text: "Play", path: "/play" },
                 { text: "Tutorial", path: "/play/tutorial" },
-                { text: "Host", path: "/play/host", hide: !user.loggedIn },
+                { text: "Browse Setups", path: "/play/host" },
                 {
                   text: "Create Setup",
                   path: "/play/create",

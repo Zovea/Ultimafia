@@ -3,7 +3,7 @@ import axios from "axios";
 import { getDefaults, persistDefaults, sortInitialFormFields } from "./DefaultValues";
 import { Lobbies } from "Constants";
 
-export default function HostMafia() {
+export default function HostMafia(competitiveRound) {
   const gameType = "Mafia";
   const defaults = getDefaults(gameType);
 
@@ -153,6 +153,25 @@ export default function HostMafia() {
     },
   ];
 
+  if (competitiveRound) {
+    const roundFields = {
+      lobby: "Competitive",
+      competitive: true,
+      ranked: false,
+      private: false,
+      guests: false,
+      advancedHosting: false,
+      noVeg: false,
+      configureDuration: false,
+    };
+    for (const field of initialFormFields) {
+      if (roundFields[field.ref] !== undefined) {
+        field.value = roundFields[field.ref];
+        field.disabled = true;
+      }
+    }
+  }
+
   sortInitialFormFields(initialFormFields);
 
   function onHostGame(setupId, getFormFieldValue) {
@@ -173,6 +192,7 @@ export default function HostMafia() {
         guests: getFormFieldValue("guests"),
         ranked: getFormFieldValue("ranked"),
         competitive: getFormFieldValue("competitive"),
+        ...(competitiveRound ? { competitiveRound } : {}),
         spectating: getFormFieldValue("spectating"),
         // scheduled: scheduled && (new Date(getFormFieldValue("startDate"))).getTime(),
         readyCheck: getFormFieldValue("readyCheck"),
@@ -192,6 +212,8 @@ export default function HostMafia() {
         anonymousDeckId: getFormFieldValue("anonymousDeckId"),
         advancedHosting: getFormFieldValue("advancedHosting"),
       });
+
+      if (competitiveRound) return hostPromise;
 
       defaults.private = getFormFieldValue("private");
       defaults.guests = getFormFieldValue("guests");

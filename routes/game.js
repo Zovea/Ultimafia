@@ -1026,9 +1026,19 @@ router.post("/host", async function (req, res) {
         return;
       }
 
+      const requestedRound = req.body.competitiveRound;
+      if (
+        requestedRound != null &&
+        (requestedRound.seasonNumber !== roundInfo.seasonNumber ||
+          requestedRound.roundNumber !== roundInfo.round.number)
+      ) {
+        errors.forbidden(res, "This round has changed. Refresh the round page before hosting.");
+        return;
+      }
+
       let setupAllowed = false;
       for (const allowedSetup of roundInfo.allowedSetups) {
-        if (setup.id === allowedSetup.id) {
+        if (setup.id === allowedSetup?.id) {
           setupAllowed = true;
         }
       }
