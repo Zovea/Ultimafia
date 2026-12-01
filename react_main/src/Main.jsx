@@ -478,10 +478,12 @@ export function Header({ setShowAnnouncementTemporarily }) {
           py: 0.5,
         }}>
           <SiteLogo />
-          <Stack direction="row" spacing={2} className="nav" sx={{
-            flexGrow: "1",
+          <Stack direction="row" spacing={2} useFlexGap className="nav" sx={{
+            flex: "1 1 0",
+            minWidth: 0,
             alignItems: "center",
-            width: "100%",
+            flexWrap: "wrap",
+            rowGap: 0,
           }}>
             <NavDropdown
               label="Play"
