@@ -151,6 +151,34 @@ export default function HostMafia() {
       min: 0,
       max: 5,
     },
+    {
+      label: "Allow /end votes",
+      ref: "endDayEnabled",
+      type: "boolean",
+      value: defaults.endDayEnabled ?? false,
+      showIf: ["configureDuration", "!ranked", "!competitive"],
+    },
+    {
+      label: "Eligible players needed (%)",
+      ref: "endDayPercent",
+      type: "number", min: 1, max: 100,
+      value: defaults.endDayPercent ?? 67,
+      showIf: ["configureDuration", "!ranked", "!competitive", "endDayEnabled"],
+    },
+    {
+      label: "Seconds left after a passing /end vote",
+      ref: "endDaySeconds",
+      type: "number", min: 1, max: 600,
+      value: defaults.endDaySeconds ?? 90,
+      showIf: ["configureDuration", "!ranked", "!competitive", "endDayEnabled"],
+    },
+    {
+      label: "Switching between /end and /extend withdraws your earlier vote",
+      ref: "endDayCancelOpposing",
+      type: "boolean",
+      value: defaults.endDayCancelOpposing ?? false,
+      showIf: ["configureDuration", "!ranked", "!competitive", "endDayEnabled"],
+    },
   ];
 
   sortInitialFormFields(initialFormFields);
@@ -186,6 +214,12 @@ export default function HostMafia() {
                 Night: getFormFieldValue("nightLength"),
               },
               extendLength: getFormFieldValue("extendLength"),
+              endDay: {
+                enabled: Boolean(getFormFieldValue("configureDuration") && getFormFieldValue("endDayEnabled")),
+                percent: Number(getFormFieldValue("endDayPercent")),
+                seconds: Number(getFormFieldValue("endDaySeconds")),
+                cancelOpposing: Boolean(getFormFieldValue("endDayCancelOpposing")),
+              },
             }),
         pregameWaitLength: getFormFieldValue("pregameWaitLength"),
         anonymousGame: getFormFieldValue("anonymousGame"),
@@ -203,6 +237,10 @@ export default function HostMafia() {
       defaults.dayLength = getFormFieldValue("dayLength");
       defaults.nightLength = getFormFieldValue("nightLength");
       defaults.pregameWaitLength = getFormFieldValue("pregameWaitLength");
+      defaults.endDayEnabled = getFormFieldValue("endDayEnabled");
+      defaults.endDayPercent = getFormFieldValue("endDayPercent");
+      defaults.endDaySeconds = getFormFieldValue("endDaySeconds");
+      defaults.endDayCancelOpposing = getFormFieldValue("endDayCancelOpposing");
       defaults.extendLength = getFormFieldValue("extendLength");
       defaults.anonymousGame = getFormFieldValue("anonymousGame");
       defaults.anonymousDeckId = getFormFieldValue("anonymousDeckId");

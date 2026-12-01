@@ -9,6 +9,7 @@ const utils = require("../lib/Utils");
 const redis = require("../modules/redis");
 const gameLoadBalancer = require("../modules/gameLoadBalancer");
 const rehost = require("../modules/rehost");
+const mafiaDayVote = require("../modules/mafiaDayVote");
 const { defaultLobbyName, isCustomLobbyName } = require("../modules/lobbyName");
 const { reviewPlayerSettings } = require("../modules/reviewPlayerSettings");
 const blocks = require("../modules/blocks");
@@ -1126,7 +1127,7 @@ router.post("/host", async function (req, res) {
     // hidden, not cleared.
     const noVeg = Boolean(req.body.noVeg) && !req.body.ranked && !isCompetitive;
 
-    var settings = settingsChecks[gameType](req.body, setup);
+    var settings = settingsChecks[gameType](req.body, setup, restrictedDurations);
     settings.anonymousGame = Boolean(req.body.anonymousGame);
     settings.anonymousDeckId = String(req.body.anonymousDeckId);
 
@@ -1137,6 +1138,7 @@ router.post("/host", async function (req, res) {
 
     if (restrictedDurations && gameType === "Mafia") {
       settings.extendLength = constants.competitiveDefaults.Mafia.extendLength;
+      settings.endDay = await mafiaDayVote.read();
     }
 
     if (settings.anonymousGame) {
@@ -1537,7 +1539,7 @@ const lobbyChecks = {
 };
 
 const settingsChecks = {
-  Mafia: (settings, setup) => {
+  Mafia: (settings, setup, restrictedDurations) => {
     var extendLength = Number(settings.extendLength);
     if (extendLength < 0 || extendLength > 5)
       return "Extension length must be between 1 and 5 minutes.";
@@ -1549,7 +1551,15 @@ const settingsChecks = {
 
     var advancedHosting = Boolean(settings.advancedHosting);
 
-    return { extendLength, pregameWaitLength, advancedHosting };
+    let endDay = { enabled: false };
+    if (!restrictedDurations && settings.endDay?.enabled === true) {
+      if (!mafiaDayVote.valid(settings.endDay)) {
+        return "Choose a threshold of 1 to 100 percent and 1 to 600 seconds remaining.";
+      }
+      const { percent, seconds, cancelOpposing } = settings.endDay;
+      endDay = { enabled: true, percent, seconds, cancelOpposing };
+    }
+    return { extendLength, pregameWaitLength, advancedHosting, endDay };
   },
   Jotto: (settings, setup) => {
     let wordLength = Number(settings.wordLength);

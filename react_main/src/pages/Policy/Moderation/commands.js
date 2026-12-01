@@ -10,6 +10,7 @@ import {
   MaxBoardDescLength,
 } from "Constants";
 import { lobbies } from "../../../constants/lobbies";
+import { MafiaDayVote } from "./MafiaDayVote";
 import { BlockRequests } from "./BlockRequests";
 
 // "3 admins: accept 1 of 2 needed, deny 0 of 2 needed" for a ban appeal
@@ -982,6 +983,15 @@ export function useModCommands(argValues, commandRan, setResults) {
             commandRan();
           })
           .catch(errorAlert);
+      },
+    },
+    "Mafia Day Vote": {
+      perm: "manageMafiaDayVote",
+      category: "Game Management",
+      args: [],
+      run: function () {
+        setResults(createElement(MafiaDayVote));
+        commandRan();
       },
     },
     "Toggle Featured Setup": {

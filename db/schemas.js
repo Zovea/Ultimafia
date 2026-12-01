@@ -1126,6 +1126,13 @@ var schemas = {
     },
     createdAt: { type: Number, index: true, default: Date.now },
   }),
+  MafiaDayVote: new mongoose.Schema({
+    _id: String,
+    enabled: Boolean,
+    percent: Number,
+    seconds: Number,
+    cancelOpposing: Boolean,
+  }),
   CompetitiveSeason: new mongoose.Schema({
     number: { type: Number, index: true, unique: true },
     setups: [{ type: mongoose.Schema.Types.ObjectId, ref: "Setup" }],

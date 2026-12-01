@@ -20,6 +20,10 @@ export const commandList = {
     description:
       "Used during the day phase to give more time to players while deliberating on the vote.",
   },
+  "/end": {
+    input: "N/A",
+    description: "Vote to shorten the Mafia Day when the game allows it.",
+  },
   "/role": {
     input: "Role name",
     description: "Used to display role descriptions in chat.",

@@ -93,6 +93,7 @@ module.exports = class MafiaGame extends Game {
     this.useObituaries = true;
     this.pregameWaitLength = options.settings.pregameWaitLength;
     this.extendLength = options.settings.extendLength;
+    this.configuredEndDay = options.settings.endDay || { enabled: false };
     if (this.getFixedDayLength() > 0) {
       this.extendLength = 0;
     }
@@ -832,9 +833,14 @@ module.exports = class MafiaGame extends Game {
     await super.endGame(winners);
   }
 
+  get endDay() {
+    return this.getFixedDayLength() > 0 ? { enabled: false } : this.configuredEndDay;
+  }
+
   getGameTypeOptions() {
     return {
       extendLength: this.extendLength,
+      endDay: this.endDay,
       pregameWaitLength: this.pregameWaitLength,
       advancedHosting: this.advancedHosting,
     };
@@ -960,6 +966,9 @@ module.exports = class MafiaGame extends Game {
   }
 
   createNextStateTimer(stateInfo) {
+    if (this.endDay.enabled && this.getStateName() === "Day") {
+      for (const player of this.players) player.votedForEnd = false;
+    }
     let length = stateInfo.length;
     const isSpeedRounds = Boolean(this.getGameSetting("Speed Rounds"));
 

@@ -29,6 +29,7 @@ module.exports = class MafiaPlayer extends Player {
     this.deathMessages = deathMessages;
     this.revivalMessages = revivalMessages;
     this.votedForExtension = false;
+    this.votedForEnd = false;
     this.data.blood = 100;
     this.data.Block = 0;
     this.data.ConversionProgress = 0;
@@ -51,7 +52,12 @@ module.exports = class MafiaPlayer extends Player {
   }
 
   gameCommands() {
-    return ["extend"];
+    return this.game.endDay?.enabled ? ["extend", "end"] : ["extend"];
+  }
+
+  canVoteOnDayLength() {
+    return super.getVegKickMeeting() === undefined &&
+      this.game.getStateName() === "Day" && this.alive && !this.housed;
   }
 
   parseCommand(message) {
@@ -61,17 +67,7 @@ module.exports = class MafiaPlayer extends Player {
 
     switch (cmd.name) {
       case "extend":
-        var vegKickMeeting = super.getVegKickMeeting();
-        if (vegKickMeeting !== undefined) {
-          return;
-        }
-        if (
-          this.game.getStateName() != "Day" ||
-          this.votedForExtension ||
-          !this.alive ||
-          this.housed
-        )
-          return;
+        if (!this.canVoteOnDayLength() || this.votedForExtension) return;
 
         if (this.game.extendLength == 0) {
           this.sendAlert("Extends are disabled.");
@@ -89,6 +85,9 @@ module.exports = class MafiaPlayer extends Player {
           return;
         }
 
+        if (this.game.endDay?.enabled && this.game.endDay.cancelOpposing) {
+          this.votedForEnd = false;
+        }
         this.game.sendAlert(
           `${this.name} voted for an extension of the Day using /extend. ${this.game.extensionVotes}/${votesNeeded} votes.`
         );
@@ -103,6 +102,35 @@ module.exports = class MafiaPlayer extends Player {
 
         this.game.sendAlert("Day extended.");
         return;
+      case "end": {
+        const rule = this.game.endDay;
+        if (!rule?.enabled || !this.canVoteOnDayLength() || this.votedForEnd) return;
+
+        const timer = this.game.timers["main"];
+        const duration = rule.seconds * 1000;
+        if (!timer || timer.done || timer.timeLeft() <= duration) {
+          this.sendAlert(`The Day already has ${rule.seconds} seconds or less left.`);
+          return;
+        }
+
+        if (rule.cancelOpposing && this.votedForExtension) {
+          this.votedForExtension = false;
+          this.game.extensionVotes--;
+        }
+        this.votedForEnd = true;
+        const eligible = this.game.playersInPlay();
+        const votes = eligible.filter(player => player.votedForEnd).length;
+        const needed = Math.ceil(eligible.length * rule.percent / 100);
+        this.game.sendAlert(`${votes}/${needed} votes to shorten the Day to ${rule.seconds} seconds.`);
+        if (votes < needed) return;
+
+        if (!timer.done && timer.timeLeft() > duration) {
+          timer.set(duration);
+          this.game.sendAlert(`Day shortened to ${rule.seconds} seconds.`);
+        }
+        for (const player of this.game.players) player.votedForEnd = false;
+        return;
+      }
       /*
       case "roleshare":
         if (this.game.getStateName() != "Day" || !this.alive) {

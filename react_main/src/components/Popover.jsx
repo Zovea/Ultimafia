@@ -1018,6 +1018,7 @@ export function parseGamePopover(game) {
       var pregameWaitLength =
         game.settings.gameTypeOptions.pregameWaitLength || 1;
       var advancedHosting = game.settings.gameTypeOptions.advancedHosting;
+      var endDay = game.settings.gameTypeOptions.endDay;
       result.push(
         <InfoSection title="Mafia specific settings">
           <InfoRow
@@ -1025,6 +1026,12 @@ export function parseGamePopover(game) {
             content={<Time millisec={extendLength * 60 * 1000} />}
             key="extendLength"
           />
+          {endDay?.enabled && (
+            <InfoRow
+              title="/end vote"
+              content={`${endDay.percent}% needed, ${endDay.seconds} seconds left; switching votes ${endDay.cancelOpposing ? "cancels the prior vote" : "keeps both votes"}`}
+            />
+          )}
           <InfoRow
             title="Pregame Wait Length"
             content={<Time millisec={pregameWaitLength * 60 * 60 * 1000} />}

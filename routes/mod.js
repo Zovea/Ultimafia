@@ -1,6 +1,7 @@
 const express = require("express");
 const shortid = require("shortid");
 const constants = require("../data/constants");
+const mafiaDayVote = require("../modules/mafiaDayVote");
 const devApiKeys = require("../modules/devApi/keys");
 
 const trophyData = require("../data/trophies");
@@ -3084,6 +3085,42 @@ router.get("/actions", async function (req, res) {
   } catch (e) {
     logger.error(e);
     errors.serverError(res, "Could not load mod actions. Please refresh and try again.");
+  }
+});
+
+router.get("/mafiaDayVote", async function (req, res) {
+  try {
+    const userId = await routeUtils.verifyLoggedIn(req, true);
+    if (!userId) return errors.unauthorized(res, "You must be signed in.");
+    if (!(await routeUtils.verifyPermission(res, userId, "manageMafiaDayVote"))) return;
+    res.json(await mafiaDayVote.read());
+  } catch (e) {
+    logger.error(e);
+    errors.serverError(res, "Could not load Mafia Day vote settings.");
+  }
+});
+
+router.post("/mafiaDayVote", async function (req, res) {
+  try {
+    const userId = await routeUtils.verifyLoggedIn(req, true);
+    if (!userId) return errors.unauthorized(res, "You must be signed in.");
+    if (!(await routeUtils.verifyPermission(res, userId, "manageMafiaDayVote"))) return;
+    if (!mafiaDayVote.valid(req.body)) {
+      return errors.badRequest(res, "Choose a threshold of 1 to 100 percent and 1 to 600 seconds remaining.");
+    }
+    const rule = await mafiaDayVote.save(req.body);
+    try {
+      await routeUtils.createModAction(userId, "Mafia Day Vote", [
+        rule.enabled ? "Enabled" : "Disabled", rule.percent, rule.seconds, rule.cancelOpposing,
+      ]);
+    } catch (logError) {
+      logger.error(logError);
+      res.set("X-Mod-Log-Warning", "1");
+    }
+    res.json(rule);
+  } catch (e) {
+    logger.error(e);
+    errors.serverError(res, "Could not save Mafia Day vote settings.");
   }
 });
 
