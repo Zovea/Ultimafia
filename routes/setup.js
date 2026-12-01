@@ -667,6 +667,28 @@ router.get("/:id", async function (req, res) {
   }
 });
 
+router.get("/:id/history", async function (req, res) {
+  try {
+    const setup = await models.Setup.findOne({ id: req.params.id })
+      .select("_id version")
+      .lean();
+    if (!setup) {
+      return errors.notFound(res, "That setup does not exist. It may have been removed.");
+    }
+
+    const versions = await models.SetupVersion.find({
+      setup: setup._id,
+      version: { $gt: 0, $lte: setup.version || 0 },
+    })
+      .select("version timestamp changelog -_id")
+      .lean();
+    res.json(versions);
+  } catch (e) {
+    logger.error(e);
+    errors.serverError(res, "Failed to load setup history.");
+  }
+});
+
 router.get("/:id/version/:setupVersionNum", async function (req, res) {
   res.setHeader("Content-Type", "application/json");
   try {

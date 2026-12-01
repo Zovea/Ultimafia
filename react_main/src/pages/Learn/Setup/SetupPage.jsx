@@ -166,7 +166,11 @@ export function SetupPage() {
   const [statsViewMode, setStatsViewMode] = useState("alignment");
   const [statsGameFilter, setStatsGameFilter] = useState("all");
   const [lineage, setLineage] = useState(null); // { copiedFrom: { setup, copiedAt } | null, copiedTo: [] }
-  const [versionHistory, setVersionHistory] = useState(null); // [{ version, timestamp, diff }] newest first
+  const [historyResult, setHistoryResult] = useState(null);
+  const history =
+    historyResult?.setupId === setupId && historyResult?.version === currentVersionNum
+      ? historyResult
+      : null;
   const [description, setDescription] = useState("");
   const [editingDescription, setEditingDescription] = useState(false);
   const [oldDescription, setOldDescription] = useState("");
@@ -240,40 +244,39 @@ export function SetupPage() {
   }, [setupId, tabValue]);
 
   useEffect(() => {
-    if (
-      setupId &&
-      tabValue === 3 &&
-      shouldDisplayChangelog &&
-      currentVersionNum != null &&
-      versionHistory == null
-    ) {
-      // v0 is the initial creation — skip it; only show incremental changes.
-      const versions = Array.from(
-        Array(currentVersionNum + 1).keys()
-      )
-        .filter((v) => v > 0)
-        .reverse();
-      Promise.all(
-        versions.map((v) =>
-          axios
-            .get(`/api/setup/${setupId}/version/${v}`)
-            .then((res) => {
-              const sv = res.data;
-              let parsed = [];
-              if (sv.changelog) {
-                try {
-                  parsed = JSON.parse(sv.changelog);
-                } catch (e) {
-                  parsed = [];
-                }
-              }
-              return { version: v, timestamp: sv.timestamp, diff: parsed };
-            })
-            .catch(() => ({ version: v, timestamp: null, diff: [] }))
-        )
-      ).then(setVersionHistory);
+    if (tabValue !== 3 || !shouldDisplayChangelog || setup?.id !== setupId || history) return;
+    if (!currentVersionNum) {
+      setHistoryResult({ setupId, version: currentVersionNum, entries: [] });
+      return;
     }
-  }, [setupId, tabValue, shouldDisplayChangelog, currentVersionNum, versionHistory]);
+
+    const controller = new AbortController();
+    axios.get(`/api/setup/${setupId}/history`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        const versions = new Map(data.map(row => [row.version, row]));
+        const entries = Array.from({ length: currentVersionNum }, (_, index) => {
+          const version = currentVersionNum - index;
+          const row = versions.get(version);
+          let diff = [];
+          if (row?.changelog) {
+            try {
+              diff = JSON.parse(row.changelog);
+            } catch {
+              // A malformed older changelog should not hide the other revisions.
+            }
+          }
+          return { version, timestamp: row?.timestamp, diff };
+        });
+        setHistoryResult({ setupId, version: currentVersionNum, entries });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setHistoryResult({ setupId, version: currentVersionNum, error: true });
+        }
+      });
+    return () => controller.abort();
+  }, [setup?.id, setupId, tabValue, shouldDisplayChangelog, currentVersionNum, history]);
 
   if (user.loaded && !user.loggedIn) return <Navigate to="/play" />;
   if (!setupId) return <Navigate to="/learn/games" replace />;
@@ -1157,7 +1160,14 @@ export function SetupPage() {
           left={
             <>
               {shouldDisplayChangelog ? (
-                versionHistory == null ? (
+                history?.error ? (
+                  <div className="box-panel">
+                    <div className="content">
+                      Could not load version history.{" "}
+                      <Button size="small" onClick={() => setHistoryResult(null)}>Retry</Button>
+                    </div>
+                  </div>
+                ) : !history ? (
                   <div className="box-panel">
                     <div className="content">
                       <Typography variant="body2" color="text.secondary">
@@ -1167,7 +1177,7 @@ export function SetupPage() {
                   </div>
                 ) : (
                   <Stack spacing={1.5}>
-                    {versionHistory.map((entry) => (
+                    {history.entries.map((entry) => (
                       <div key={entry.version} className="box-panel">
                         <div className="heading">
                           <Stack
