@@ -51,6 +51,7 @@ function Overview({ roundInfo, seasonInfo, visible }) {
   const user = useContext(UserContext);
   const viewActive = useViewActive();
   const [hostSetup, setHostSetup] = useState(null);
+  const [hostDialogOpen, setHostDialogOpen] = useState(false);
   const { number: viewedRound } = roundInfo.round;
   const hostableSetupIds = roundInfo.hostableSetupIds ?? [];
   const competitiveRound = React.useMemo(
@@ -59,7 +60,10 @@ function Overview({ roundInfo, seasonInfo, visible }) {
   );
 
   useEffect(() => {
-    if (!visible || !viewActive || !user.loggedIn) setHostSetup(null);
+    if (!visible || !viewActive || !user.loggedIn) {
+      setHostDialogOpen(false);
+      setHostSetup(null);
+    }
   }, [visible, viewActive, user.loggedIn]);
 
   const userMatch = (user) => {
@@ -124,7 +128,10 @@ function Overview({ roundInfo, seasonInfo, visible }) {
                 <Button
                   size="small"
                   aria-label={"Host " + filterProfanity(setup.name, user.settings)}
-                  onClick={() => setHostSetup(setup)}
+                  onClick={() => {
+                    setHostSetup(setup);
+                    setHostDialogOpen(true);
+                  }}
                 >
                   Host
                 </Button>
@@ -158,8 +165,8 @@ function Overview({ roundInfo, seasonInfo, visible }) {
           <React.Suspense fallback={<Loading small />}>
             <HostGameDialogue
               key={hostSetup.id}
-              open
-              setOpen={() => setHostSetup(null)}
+              open={hostDialogOpen}
+              setOpen={setHostDialogOpen}
               setup={hostSetup}
               competitiveRound={competitiveRound}
             />
