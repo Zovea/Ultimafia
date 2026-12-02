@@ -481,11 +481,11 @@
 }
 
 @media (min-width: 501px) {
-  .thread-wrapper .post:not(.reply) .author-row {
+  .thread-wrapper .post .author-row {
     flex-wrap: wrap;
   }
 
-  .thread-wrapper .post:not(.reply) .forum-author-banner {
+  .thread-wrapper .post .forum-author-banner {
     flex-basis: min(10rem, 100%);
   }
 }
@@ -1378,14 +1378,6 @@
 
   .forums .thread-wrapper .post .heading-left {
     align-self: stretch;
-  }
-
-  .forums .thread-wrapper .post:not(.reply) .heading-left {
-    display: contents;
-  }
-
-  .forums .thread-wrapper .post:not(.reply) .author-row {
-    order: 1;
   }
 
   .forums .thread-wrapper .post .btns-wrapper {
