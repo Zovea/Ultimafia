@@ -419,6 +419,7 @@
 
 .thread-wrapper .post .main-wrapper {
   flex-grow: 1;
+  min-width: 0;
 
   display: flex;
   flex-flow: column;
@@ -428,9 +429,9 @@
 
 .thread-wrapper .post .heading {
   display: flex;
-  flex-flow: row nowrap;
+  flex-flow: row wrap;
   align-items: flex-start;
-  justify-content: flex-start;
+  justify-content: flex-end;
 
   margin-bottom: 5px;
   padding-bottom: var(--mui-spacing);
@@ -447,7 +448,7 @@
 }
 
 .thread-wrapper .post .heading-left {
-  flex: 1 1 auto;
+  flex: 1 1 min-content;
   min-width: 0;
 }
 
@@ -466,7 +467,7 @@
 .thread-wrapper .forum-author-banner {
   flex: 1 1 auto;
   min-width: 0;
-  width: auto;
+  width: 0;
   height: 100px;
   object-fit: cover;
   border-radius: 6px;
@@ -503,8 +504,6 @@
 }
 
 .thread-wrapper .heading .btns-wrapper {
-  flex-grow: 1;
-
   display: flex;
   flex-flow: row nowrap;
   align-items: stretch;
@@ -586,6 +585,10 @@
   word-break: break-word;
   background-color: var(--scheme-color);
   color: var(--scheme-color-text);
+}
+
+.thread-wrapper .post .md-content pre {
+  overflow-x: auto;
 }
 
 .thread-wrapper .md-content blockquote {
