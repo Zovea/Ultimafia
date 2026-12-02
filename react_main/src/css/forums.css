@@ -462,6 +462,12 @@
 
 .thread-wrapper .post .author-row .post-info {
   flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.thread-wrapper .author-row .user-name-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .thread-wrapper .forum-author-banner {
@@ -1374,9 +1380,12 @@
     align-self: stretch;
   }
 
-  .forums .thread-wrapper .author-row .user-name-text {
-    white-space: normal;
-    overflow-wrap: anywhere;
+  .forums .thread-wrapper .post:not(.reply) .heading-left {
+    display: contents;
+  }
+
+  .forums .thread-wrapper .post:not(.reply) .author-row {
+    order: 1;
   }
 
   .forums .thread-wrapper .post .btns-wrapper {
