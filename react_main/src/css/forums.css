@@ -474,6 +474,16 @@
   border: 1px solid var(--scheme-color-border);
 }
 
+@media (min-width: 501px) {
+  .thread-wrapper .post:not(.reply) .author-row {
+    flex-wrap: wrap;
+  }
+
+  .thread-wrapper .post:not(.reply) .forum-author-banner {
+    flex-basis: min(10rem, 100%);
+  }
+}
+
 .thread-wrapper .post.reply .forum-author-banner {
   max-height: 3rem;
 }
