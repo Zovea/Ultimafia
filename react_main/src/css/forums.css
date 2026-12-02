@@ -1370,6 +1370,15 @@
     justify-content: flex-start;
   }
 
+  .forums .thread-wrapper .post .heading-left {
+    align-self: stretch;
+  }
+
+  .forums .thread-wrapper .author-row .user-name-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .forums .thread-wrapper .post .btns-wrapper {
     margin-top: var(--mui-spacing);
   }
