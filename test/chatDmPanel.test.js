@@ -68,7 +68,7 @@ describe("Chat server DM previews and group DMs", function () {
     for (const id of ids) {
       await models.User.create({
         id, name: "N" + id, deleted: false, joined: Date.now(), avatar: id === "pvB",
-        settings: {}, blockedUsers: [],
+        settings: { allowAllDMs: true }, blockedUsers: [],
       });
       await redis.cacheUserInfo(id, true);
     }

@@ -63,7 +63,7 @@ describe("Chat server DM lock", function () {
     await models.ChannelOpen.deleteMany({ user: { $in: ids } });
     await models.Notification.deleteMany({ user: { $in: ids } });
     for (const id of ids) {
-      await models.User.create({ id, name: id, deleted: false, joined: Date.now(), settings: {} });
+      await models.User.create({ id, name: id, deleted: false, joined: Date.now(), settings: { allowAllDMs: true } });
       await redis.cacheUserInfo(id, true);
     }
     proc = spawn(process.execPath, [path.join(__dirname, "../modules/chat.js")], {
