@@ -32,6 +32,15 @@ function events(socket, name) {
   return socket.clientMessages.filter((message) => message.eventName === name);
 }
 
+function makeUserFrom(user) {
+  return new User({
+    id: user.id,
+    socket: new Socket(),
+    name: user.name,
+    settings: {},
+  });
+}
+
 async function makeGame(extra) {
   extra = extra || {};
   const game = new Game({
@@ -368,6 +377,36 @@ describe("Games/SpectateJoin", function () {
 
     const spectatorFlags = events(spectatorUser.socket, "isSpectator");
     expect(spectatorFlags[spectatorFlags.length - 1].data).to.equal(false);
+  });
+
+  it("does not hold a seat and a spectator slot when a reconnect lands while the seat is moving to spectators", async function () {
+    for (const delay of [0, 1, 2, 5]) {
+      const game = await openGame.call(this, { total: 3 });
+      const user = makeUser(null, "mover");
+      await game.userJoin(user);
+      const player = game.players
+        .array()
+        .filter((p) => (p.userId || p.user.id) === user.id)[0];
+      should.exist(player);
+
+      // The move waits on Redis and a permission check after the seat is gone.
+      const moving = game.movePlayerToSpectator(player, { deliberate: true });
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      const reconnecting = game.userJoin(makeUserFrom(user));
+      await Promise.all([moving, reconnecting]);
+
+      const seats = game.players
+        .array()
+        .filter((p) => (p.userId || p.user.id) === user.id).length;
+      const watching = game.spectators.filter(
+        (sp) => sp.user && sp.user.id === user.id
+      ).length;
+      expect(seats + watching, `delay ${delay}ms: seats ${seats}, spectators ${watching}`).to.equal(1);
+
+      game.clearTimers();
+      await game.cancel();
+      this.currentGame = null;
+    }
   });
 
   it("takeSeat refuses a banned spectator and leaves them spectating", async function () {
