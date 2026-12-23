@@ -10,7 +10,7 @@ import { UserContext } from "../../Contexts";
 import "css/forums.css";
 import "css/comments.css";
 import { Loading } from "../../components/Loading";
-import { Box, Button, Paper, Stack, Typography } from "@mui/material";
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Paper, Stack, Tooltip, Typography } from "@mui/material";
 import { Comment } from "./Comment";
 
 export default function Comments(props) {
@@ -28,6 +28,9 @@ export default function Comments(props) {
   const [imagePreview, setImagePreview] = useState("");
   const imageRef = useRef(null);
   const [posting, setPosting] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [lockBusy, setLockBusy] = useState(false);
+  const [lockConfirmOpen, setLockConfirmOpen] = useState(false);
   const postingRef = useRef(false);
   const draftGeneration = useRef(0);
   const currentLocation = useRef(locationKey);
@@ -41,6 +44,8 @@ export default function Comments(props) {
   useEffect(() => {
     setComments([]);
     setLoaded(false);
+    setLocked(false);
+    setLockConfirmOpen(false);
     setShowInput(false);
     draftGeneration.current++;
     imageRef.current = null;
@@ -95,6 +100,10 @@ export default function Comments(props) {
             user.settings,
             "\\*"
           );
+
+        const wallLocked = Boolean(data.locked);
+        setLocked(wallLocked);
+        if (wallLocked) setShowInput(false);
 
         setComments(fetched);
         setMaxPage(fetchedMaxPage);
@@ -170,6 +179,30 @@ export default function Comments(props) {
     setShowInput(false);
   }
 
+  function onToggleLock() {
+    if (lockBusy) return;
+    setLockBusy(true);
+    axios
+      .post("/api/mod/lobbyWall/lock")
+      .then((res) => {
+        if (!isMountedRef.current) return;
+        const wallLocked = Boolean(res.data && res.data.locked);
+        setLocked(wallLocked);
+        if (wallLocked) setShowInput(false);
+      })
+      .catch((err) => {
+        if (isMountedRef.current) errorAlert(err);
+      })
+      .finally(() => {
+        if (isMountedRef.current) setLockBusy(false);
+      });
+  }
+
+  function handleConfirmLockToggle() {
+    setLockConfirmOpen(false);
+    onToggleLock();
+  }
+
   const commentRows = comments.map((comment) => (
     <Comment
       fullWidth={props?.fullWidth}
@@ -186,7 +219,19 @@ export default function Comments(props) {
 
   if (!loaded) return <Loading small />;
 
-  const canPost = Boolean(postLocation) && user.loggedIn && user.perms.postReply;
+  const isLobbyWall = isMulti
+    ? location.length > 0 &&
+      location.every(
+        (loc) => loc === "lobby" || String(loc).startsWith("lobby-")
+      )
+    : location === "lobby" || String(location || "").startsWith("lobby-");
+  const canLock =
+    isLobbyWall && user.loggedIn && user.perms && user.perms.lockLobbyWall;
+  const canPost =
+    Boolean(postLocation) &&
+    user.loggedIn &&
+    user.perms.postReply &&
+    !locked;
 
   const topBar = (
     <Paper sx={{ p: 1 }}>
@@ -198,17 +243,38 @@ export default function Comments(props) {
           justifyContent: "space-between",
         }}
       >
-        {canPost ? (
-          <Button
-            variant="outlined"
-            size="small"
-            onClick={() => setShowInput(true)}
-          >
-            Post Comment
-          </Button>
-        ) : (
-          <Box />
-        )}
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+          {canPost ? (
+            <Button
+              variant="outlined"
+              size="small"
+              onClick={() => setShowInput(true)}
+            >
+              Post Comment
+            </Button>
+          ) : (
+            !canLock && <Box />
+          )}
+          {canLock && (
+            <Tooltip title={locked ? "Unlock lobby wall" : "Lock lobby wall"}>
+              <span>
+                <IconButton
+                  size="small"
+                  aria-label={locked ? "Unlock lobby wall" : "Lock lobby wall"}
+                  onClick={() => setLockConfirmOpen(true)}
+                  disabled={lockBusy || lockConfirmOpen}
+                  color={locked ? "error" : "inherit"}
+                  sx={{ width: 32, height: 32 }}
+                >
+                  <i
+                    className={locked ? "fas fa-lock" : "fas fa-lock-open"}
+                    style={{ fontSize: 16 }}
+                  />
+                </IconButton>
+              </span>
+            </Tooltip>
+          )}
+        </Stack>
         <PageNav
           inverted
           page={page}
@@ -240,6 +306,11 @@ export default function Comments(props) {
 
   return (
     <Stack direction="column" spacing={1}>
+      {locked && isLobbyWall && (
+        <Paper sx={{ p: 1 }}>
+          <Typography>The lobby wall is locked.</Typography>
+        </Paper>
+      )}
       <div className="comments-input-wrapper">
         {!showInput && topBar}
         {showInput && (
@@ -292,6 +363,36 @@ export default function Comments(props) {
         {commentRows}
         {bottomBar}
       </Stack>
+      <Dialog
+        open={lockConfirmOpen}
+        onClose={() => setLockConfirmOpen(false)}
+        maxWidth="xs"
+        fullWidth
+        aria-labelledby="lock-wall-dialog-title"
+      >
+        <DialogTitle id="lock-wall-dialog-title">
+          {locked ? "Unlock lobby wall?" : "Lock lobby wall?"}
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="textSecondary">
+            {locked
+              ? "Comments will be allowed on the lobby wall again."
+              : "No one will be able to post comments on the lobby wall until it is unlocked."}
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 2, pb: 2 }}>
+          <Button onClick={() => setLockConfirmOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleConfirmLockToggle}
+            variant="contained"
+            disabled={lockBusy}
+          >
+            {locked ? "Unlock" : "Lock"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Stack>
   );
 }

@@ -39,6 +39,10 @@ module.exports = class Player {
     this.user = user;
     this.user.player = this;
     this.socket = user.socket;
+    // The authenticated account belongs to the connection, not the displayed
+    // identity (which can be anonymous or controlled by another player).
+    this.connectionAccountId = user.id;
+    this.connectionGuestId = user.guestId;
     this.name = user.name || nameGen();
     this.game = game;
     this.isBot = isBot;
@@ -104,6 +108,17 @@ module.exports = class Player {
       hasAvatar: this.user.avatar,
       customEmotes: this.user.customEmotes,
       customStickers: this.user.customStickers,
+      nameFont: this.user.nameFont,
+      animatedNameColor: this.user.animatedNameColor,
+      nameGradientColorA: this.user.nameGradientColorA,
+      nameGradientColorB: this.user.nameGradientColorB,
+      nameGradientColorC: this.user.nameGradientColorC,
+      diceColor: this.user.diceColor,
+      vanityUrl: this.user.vanityUrl,
+      birthday: this.user.birthday,
+      deathSound: this.user.deathSound,
+      deathSoundExt: this.user.deathSoundExt,
+      deathMessage: this.user.settings && this.user.settings.deathMessage,
     };
 
     this.id = shortid.generate();
@@ -116,6 +131,16 @@ module.exports = class Player {
     delete this.user.nameColor;
     delete this.user.customEmotes;
     delete this.user.customStickers;
+    delete this.user.nameFont;
+    delete this.user.animatedNameColor;
+    delete this.user.nameGradientColorA;
+    delete this.user.nameGradientColorB;
+    delete this.user.nameGradientColorC;
+    delete this.user.diceColor;
+    delete this.user.vanityUrl;
+    delete this.user.birthday;
+    delete this.user.deathSound;
+    delete this.user.deathSoundExt;
   }
 
   makeNotAnonymous() {
@@ -135,6 +160,20 @@ module.exports = class Player {
     this.user.nameColor = p.nameColor;
     this.user.customEmotes = p.customEmotes;
     this.user.customStickers = p.customStickers;
+    this.user.nameFont = p.nameFont;
+    this.user.animatedNameColor = p.animatedNameColor;
+    this.user.nameGradientColorA = p.nameGradientColorA;
+    this.user.nameGradientColorB = p.nameGradientColorB;
+    this.user.nameGradientColorC = p.nameGradientColorC;
+    this.user.diceColor = p.diceColor;
+    this.user.vanityUrl = p.vanityUrl;
+    this.user.birthday = p.birthday;
+    this.user.deathSound = p.deathSound;
+    this.user.deathSoundExt = p.deathSoundExt;
+    if (this.user.settings) {
+      if (p.deathMessage === undefined) delete this.user.settings.deathMessage;
+      else this.user.settings.deathMessage = p.deathMessage;
+    }
     delete this.anonId;
   }
 
@@ -159,9 +198,12 @@ module.exports = class Player {
     const gameId = this.game.id;
     const originalOn = socket.on.bind(socket);
     socket.on = (event, handler) =>
-      originalOn(event, (...args) =>
-        gameContext.run({ gameId }, () => handler(...args))
-      );
+      originalOn(event, (...args) => {
+        if (this.game.tutorialSettings &&
+            (this.game._tutorialClosing || this.socket !== socket)) return;
+        return gameContext.run({ gameId }, () => handler(...args));
+      });
+    if (this.game.tutorialSettings) this.game.tutorialSocketAttached(this, socket);
     var speechPast = [];
     var votePast = [];
     var lastQuoteMessageId = null;
@@ -351,8 +393,10 @@ module.exports = class Player {
           textEffect: message.textEffect,
         });
 
-        if (this.game.tutorial)
+        if (this.game.tutorial) {
+          if (meeting.canSendChat(this)) this.game.noteTutorialActivity(this, socket);
           this.game.tutorial.onHumanSpeak(this, meeting, message.content);
+        }
       } catch (e) {
         logger.error(e);
         // this.handleError(e);
@@ -367,7 +411,6 @@ module.exports = class Player {
       quote.toMeetingId = String(quote.toMeetingId);
       quote.fromMeetingId = String(quote.fromMeetingId);
       quote.fromState = String(quote.fromState);
-      quote.messageContent = String(quote.messageContent);
 
       return (
         Utils.validProp(quote.messageId) &&
@@ -470,9 +513,6 @@ module.exports = class Player {
         var meeting = this.game.getMeeting(quote.toMeetingId);
         if (!meeting) return;
 
-        const sourceMeeting = this.game.getMeeting(quote.fromMeetingId, quote.fromState);
-        if (!sourceMeeting || !sourceMeeting.messages.some((target) => target.id === quote.messageId)) return;
-
         const posted = postQuote(meeting, quote);
         if (!posted) return;
 
@@ -487,8 +527,10 @@ module.exports = class Player {
           replyTo: posted.id,
         });
 
-        if (this.game.tutorial)
+        if (this.game.tutorial) {
+          if (meeting.canSendChat(this)) this.game.noteTutorialActivity(this, socket);
           this.game.tutorial.onHumanSpeak(this, meeting, message.content);
+        }
       } catch (e) {
         logger.error(e);
       }
@@ -544,7 +586,7 @@ module.exports = class Player {
         if (!Utils.validProp(vote.meetingId)) return;
 
         var meeting = this.game.getMeeting(vote.meetingId);
-        if (!meeting) return;
+        if (!meeting?.voting || !meeting.hasJoined(this)) return;
 
         // Ratscrew slaps are intentionally fast and spammy — exempt them
         // from the vote rate-limit (and don't pollute votePast with them,
@@ -575,7 +617,8 @@ module.exports = class Player {
         }
 
         const gameStateBeforeVote = this.game.currentState;
-        meeting.vote(this, vote.selection);
+        if (meeting.vote(this, vote.selection) && this.game.tutorialSettings)
+          this.game.noteTutorialActivity(this, socket);
 
         // This if statement prevents meetings from being sent if the player's vote caused the state to change
         if (gameStateBeforeVote === this.game.currentState) {
@@ -592,12 +635,17 @@ module.exports = class Player {
         if (typeof info != "object") return;
 
         const meetingId = String(info.meetingId);
-        const target = String(info.selection);
 
         if (!Utils.validProp(meetingId)) return;
 
         var meeting = this.game.getMeeting(meetingId);
-        if (!meeting) return;
+        if (!meeting?.voting || !meeting.hasJoined(this)) return;
+
+        // A single-target unvote removes this player's stored vote. It must not
+        // require the client to recover an anonymous voter ID or hidden target.
+        const target = meeting.multi
+          ? String(info.selection)
+          : meeting.votes[this.id];
 
         // Tutorial votes are scripted steps; they can't be taken back.
         if (this.game.tutorial && !this.isBot) {
@@ -632,6 +680,8 @@ module.exports = class Player {
     socket.on("disconnected", () => {
       try {
         if (this.socket !== socket) return; // replaced by a reconnect
+        if (this.game.tutorialSettings)
+          this.game.scheduleTutorialDisconnect(this, socket);
         this.game.scheduleKudosDisconnect(this, socket);
       } catch (e) {
         logger.error(e);
@@ -647,6 +697,8 @@ module.exports = class Player {
 
         will = String(will).slice(0, constants.maxWillLength);
         will = this.processWill(will);
+        if (this.game.tutorialSettings && this.lastWill !== will)
+          this.game.noteTutorialActivity(this, socket);
         this.lastWill = will;
       } catch (e) {
         logger.error(e);
@@ -654,24 +706,7 @@ module.exports = class Player {
       }
     });
 
-    socket.on("typing", (info) => {
-      try {
-        if (typeof info != "object") return;
-
-        const meetingId = String(info.meetingId);
-        const isTyping = Boolean(info.isTyping);
-
-        if (!Utils.validProp(meetingId)) return;
-
-        var meeting = this.game.getMeeting(meetingId);
-        if (!meeting) return;
-
-        meeting.typing(this.id, isTyping);
-      } catch (e) {
-        logger.error(e);
-        // this.handleError(e);
-      }
-    });
+    this.listenForTyping(socket);
 
     socket.on("changeSetup", (setupId) => {
       try {
@@ -700,10 +735,22 @@ module.exports = class Player {
       );
     });
 
+    socket.on("extendPregameWait", () => {
+      try {
+        if (this.user.id != this.game.hostId) return;
+        if (!this.game.canExtendPregameWait()) return;
+
+        this.game.extendPregameWait();
+      } catch (e) {
+        logger.error(e);
+      }
+    });
+
     // Tutorial box: Next (message steps) and Continue (next phase).
     socket.on("tutorialNext", () => {
       try {
-        if (this.game.tutorial) this.game.tutorial.onNext(this);
+        if (this.socket === socket && this.game.tutorial?.onNext(this))
+          this.game.noteTutorialActivity(this, socket);
       } catch (e) {
         logger.error(e);
       }
@@ -711,7 +758,8 @@ module.exports = class Player {
 
     socket.on("tutorialContinue", () => {
       try {
-        if (this.game.tutorial) this.game.tutorial.onContinue(this);
+        if (this.socket === socket && this.game.tutorial?.onContinue(this))
+          this.game.noteTutorialActivity(this, socket);
       } catch (e) {
         logger.error(e);
       }
@@ -726,13 +774,10 @@ module.exports = class Player {
       }
     });
 
-    socket.on("leave", () => {
+    socket.on("leave", async () => {
       try {
-        this.game.playerLeave(this);
-
-        if (this.alive || (this.game.graveyardParticipation == true && this.exorcised == false) || (this.game.type == "Mafia" && this.requiresGraveyardParticipation())){
-           this.game.sendAlert(`${this.name} has left.`);
-        }
+        this.game.announcePlayerLeave(this);
+        await this.game.playerLeave(this);
       } catch (e) {
         logger.error(e);
         // this.handleError(e);
@@ -1000,7 +1045,7 @@ module.exports = class Player {
       case "ban":
       case "kick":
         // Allow /kick to be used to kick players during veg votekick.
-        if (cmd.name == "kick") {
+        if (cmd.name == "kick" && this.alive && !this.spectator && !this.exorcised) {
           var vegKickMeeting = this.getVegKickMeeting();
           if (vegKickMeeting !== undefined) {
             vegKickMeeting.vote(this, "Kick");
@@ -1118,13 +1163,15 @@ module.exports = class Player {
         const meeting = this.game.getMeeting(cmd.raw.meetingId);
         let recipients;
 
-        if (!this.alive) {
+        if (!this.alive && !this.game.finished) {
           // Dead players' /diceroll results should only be visible in the graveyard
           recipients = this.game.players.filter(
             (p) => !p.alive && !p.exorcised
           );
         } else {
-          recipients = meeting ? meeting.getPlayers() : [this];
+          recipients = meeting?.canSendChat(this)
+            ? meeting.restrictChatRecipients(this, meeting.getPlayers())
+            : [this];
         }
 
         this.game.sendAlert(rollsOutput, recipients);
@@ -1178,8 +1225,34 @@ module.exports = class Player {
     this.socket.send(eventName, data);
   }
 
-  setUser(user, ignoreSwap) {
-    if (!this.user.swapped || ignoreSwap) {
+  listenForTyping(socket) {
+    socket.on("disconnected", () => {
+      if (this.socket === socket) this.stopTyping();
+    });
+    socket.on("typing", (info) => {
+      try {
+        if (!info || typeof info !== "object" || this.socket !== socket) return;
+
+        const meetingId = String(info.meetingId);
+        if (!Utils.validProp(meetingId)) return;
+
+        const meeting = this.game.getMeeting(meetingId);
+        if (meeting?.members[this.id]?.player !== this) return;
+
+        meeting.typing(this.id, Boolean(info.isTyping));
+      } catch (e) {
+        logger.error(e);
+      }
+    });
+  }
+
+  stopTyping() {
+    this.typingActivity?.stop();
+  }
+
+  setUser(user) {
+    if (this.socket !== user.socket) {
+      this.stopTyping();
       this.socket.send("left");
       this.socket.terminate();
 
@@ -1189,8 +1262,8 @@ module.exports = class Player {
       this.socket = user.socket;
 
       this.socketListeners();
-      return this;
-    } else return this.user.swapped.player.setUser(user, true);
+    }
+    return this;
   }
 
   /**
@@ -1212,30 +1285,31 @@ module.exports = class Player {
 
   getPlayerInfo(recipient) {
     if (recipient && recipient.id == null) recipient = null;
+    const anonymous = this.anonId !== undefined;
 
     var info = {
       id: this.id,
       anonId: this.anonId,
       name: this.name,
-      userId: this.user.id,
+      userId: anonymous ? undefined : this.user.id,
       avatar: this.user.avatar,
       textColor: this.user.textColor,
-      nameColor: this.user.nameColor,
-      nameFont: this.user.nameFont,
+      nameColor: anonymous ? undefined : this.user.nameColor,
+      nameFont: anonymous ? undefined : this.user.nameFont,
       // Cosmetic Liar's Dice face color; visible to everyone in the game.
-      diceColor: this.user.diceColor,
-      animatedNameColor: this.user.animatedNameColor,
-      nameGradientColorA: this.user.nameGradientColorA,
-      nameGradientColorB: this.user.nameGradientColorB,
-      nameGradientColorC: this.user.nameGradientColorC,
-      customEmotes: this.user.customEmotes,
-      customStickers: this.user.customStickers,
+      diceColor: anonymous ? undefined : this.user.diceColor,
+      animatedNameColor: anonymous ? undefined : this.user.animatedNameColor,
+      nameGradientColorA: anonymous ? undefined : this.user.nameGradientColorA,
+      nameGradientColorB: anonymous ? undefined : this.user.nameGradientColorB,
+      nameGradientColorC: anonymous ? undefined : this.user.nameGradientColorC,
+      customEmotes: anonymous ? undefined : this.user.customEmotes,
+      customStickers: anonymous ? undefined : this.user.customStickers,
       // Never send the birthday date to other players; only whether it is today.
-      isBirthday: dateOnly.isBirthdayOn(this.user.birthday),
-      vanityUrl: this.user.vanityUrl,
+      isBirthday: anonymous ? false : dateOnly.isBirthdayOn(this.user.birthday),
+      vanityUrl: anonymous ? undefined : this.user.vanityUrl,
       // Anonymous players show their deck avatar, never their own shape.
       avatarShape:
-        this.game?.anonymousGame || this.anonId !== undefined
+        this.game?.anonymousGame || anonymous
           ? "circle"
           : this.user.avatarShape || "circle",
       playerListPosition: this.game?.players?.indexOf(this),
@@ -1670,26 +1744,34 @@ module.exports = class Player {
   }
 
   seeTyping(info) {
-    if (this.role) this.role.seeTyping(info);
+    if (info.meetingId != null) {
+      if (this.role) this.role.seeTyping(info);
 
-    if (this.ExtraRoles) {
-      for (let extraRole of this.ExtraRoles) {
-        extraRole.seeTyping(info);
+      if (this.ExtraRoles) {
+        for (let extraRole of this.ExtraRoles) {
+          extraRole.seeTyping(info);
+        }
       }
-    }
 
-    if (info.cancel) return;
+      if (info.cancel) return false;
 
-    for (let effect of this.effects) {
-      effect.seeTyping(info);
+      for (let effect of this.effects) {
+        effect.seeTyping(info);
 
-      if (info.cancel) return;
+        if (info.cancel) return false;
+      }
     }
 
     this.send("typing", {
       playerId: info.playerId,
       meetingId: info.meetingId,
     });
+    return true;
+  }
+
+  canSpeakToLivingIn(meeting) {
+    return meeting.talkingDead || meeting.members[this.id]?.originalOptions?.speakDead ||
+      this.hasEffect("CanSpeakToLiving");
   }
 
   sendAlert(message, extraStyle) {
@@ -1975,6 +2057,7 @@ module.exports = class Player {
   }
 
   sendMeeting(meeting) {
+    if (this.game.isSpectatorOnlyMeeting(meeting)) return;
     this.send("meeting", meeting.getMeetingInfo(this));
   }
 
@@ -2377,6 +2460,12 @@ module.exports = class Player {
     player.faction = tempFaction;
 
     // Swap sockets
+    const thisWatcher = this.game.spectators.find((watcher) => watcher.exorcisedPlayer === this);
+    const otherWatcher = this.game.spectators.find((watcher) => watcher.exorcisedPlayer === player);
+    this.stopTyping();
+    player.stopTyping();
+    thisWatcher?.stopTyping();
+    otherWatcher?.stopTyping();
     this.socket.clearListeners();
     player.socket.clearListeners();
 
@@ -2387,15 +2476,30 @@ module.exports = class Player {
     player.user.socket = tempSocket;
     player.socket = tempSocket;
 
-    player.user.swapped = this.user;
+    [this.connectionAccountId, player.connectionAccountId] =
+      [player.connectionAccountId, this.connectionAccountId];
+    [this.connectionGuestId, player.connectionGuestId] =
+      [player.connectionGuestId, this.connectionGuestId];
+    [this.left, player.left] = [player.left, this.left];
 
-    this.socketListeners();
-    player.socketListeners();
-
-    this.sendSelf();
-    this.sendSelfWill();
-    player.sendSelf();
-    player.sendSelfWill();
+    if (this.exorcised !== player.exorcised) {
+      [this.exorcised, player.exorcised] = [player.exorcised, this.exorcised];
+      this.game.exorciseQueue.enqueue({ player: this, exorcised: this.exorcised });
+      this.game.exorciseQueue.enqueue({ player, exorcised: player.exorcised });
+    }
+    for (const [seat, watcher] of [[this, otherWatcher], [player, thisWatcher]]) {
+      if (seat.left) continue;
+      if (watcher) {
+        watcher.exorcisedPlayer = seat;
+        watcher.user = seat.user;
+        watcher.socketListeners();
+      } else if (!seat.exorcised) {
+        seat.socketListeners();
+      }
+      const participant = watcher || seat;
+      participant.sendSelf();
+      participant.sendSelfWill();
+    }
 
     // Swap stats
     var tempStats = this.user.stats;

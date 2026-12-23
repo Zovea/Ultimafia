@@ -15,6 +15,7 @@ const gameRouter = require("./routes/game");
 const setupRouter = require("./routes/setup");
 const deckRouter = require("./routes/anonymousDeck");
 const wordDeckRouter = require("./routes/wordDeck");
+const bounceMapRouter = require("./routes/bounceMap");
 const roleRouter = require("./routes/roles");
 const achievementsRouter = require("./routes/achievements");
 const userRouter = require("./routes/user");
@@ -57,6 +58,10 @@ const passport = require("passport");
 const app = express();
 
 app.use(morgan("combined", { stream: logger.stream }));
+// Sign-in may carry an optional device-snapshot payload for fingerprint diagnostics
+// (the canvas data URL alone is tens of kilobytes). Scope the larger limit to auth so
+// every other endpoint keeps the default 100 kb body cap.
+app.use("/api/auth", express.json({ limit: "256kb" }));
 app.use(express.json());
 app.use(cookieParser());
 app.use(bodyParser.urlencoded({ extended: true }));
@@ -103,6 +108,7 @@ apiRouter.use(
 apiRouter.use("/setup", setupRouter);
 apiRouter.use("/deck", deckRouter);
 apiRouter.use("/wordDeck", wordDeckRouter);
+apiRouter.use("/bounceMap", bounceMapRouter);
 apiRouter.use("/roles", roleRouter);
 apiRouter.use("/achievements", achievementsRouter);
 apiRouter.use("/user", userRouter);

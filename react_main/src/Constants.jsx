@@ -16,6 +16,7 @@ export const GameTypes = [
   "Spot It",
   "Battleship",
   "Chess",
+  "Bounce",
 ];
 
 // Game types retained for existing setups/stats but no longer creatable or hostable.
@@ -50,6 +51,7 @@ export const Alignments = {
   "Spot It": ["Town"],
   Battleship: ["Town"],
   "Chess": ["Town"],
+  Bounce: ["Town"],
 };
 
 export const GameStates = {
@@ -74,6 +76,7 @@ export const GameStates = {
   "Dice Wars": ["Play"],
   "Spot It": ["Round"],
   "Chess": ["Turn"],
+  Bounce: ["Match"],
 };
 
 export const RatingThresholds = {
@@ -108,6 +111,11 @@ export const RequiredTotalForStats = 1;
 // it as `skillRating.required` on the profile and `filters.minRatedGames` on the
 // Hall of Fame; keep this in sync with MIN_RATED_GAMES in modules/skillRating.js.
 export const MIN_RATED_GAMES = 25;
+
+export const COMPETITIVE_FORTUNE_REQUIREMENT_URL =
+  "/api/competitive/fortuneRequirement";
+// Used only if the live read fails; mirrors the server's unconfigured default.
+export const DEFAULT_COMPETITIVE_FORTUNE_REQUIREMENT = 500;
 
 export const MaxGameMessageLength = 240;
 export const MaxTextInputLength = 100;

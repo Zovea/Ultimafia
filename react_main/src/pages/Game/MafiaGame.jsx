@@ -273,6 +273,7 @@ export default function MafiaGame() {
           case "Governor":
           case "Senator":
           case "President":
+          case "Prince":
           case "Princess":
           case "King":
           case "Kingmaker":
@@ -567,6 +568,11 @@ export default function MafiaGame() {
                     descriptors={actionDescriptorData.regularActionDescriptors}
                   />
                 )}
+                <StrategiesPanel
+                  setupId={setupId}
+                  visible={Boolean(setupId)}
+                  title={setupTitle}
+                />
               </>
             ) : (
               <ActionList
@@ -582,11 +588,6 @@ export default function MafiaGame() {
             <LastWillEntry />
             <PinnedMessages />
             <Notes />
-            <StrategiesPanel
-              setupId={setupId}
-              visible={Boolean(setupId)}
-              title={setupTitle}
-            />
           </>
         }
       />
