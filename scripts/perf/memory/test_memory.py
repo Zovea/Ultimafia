@@ -1,4 +1,5 @@
 import contextlib
+import csv
 import io
 import json
 import os
@@ -73,13 +74,54 @@ class MemoryTests(unittest.TestCase):
 
     def test_mapped_csv(self):
         path = self.tmp / 'aspect.csv'
-        path.write_text('when,app,pid,kb\n2026-12-11T20:00:00Z,chat,7,1024\n'
-                        '2026-12-11T12:00:10-08:00,chat,7,3072\n')
+        path.write_text('when,app,pid,kb,cgroup_kb,requests,roundRequests,inFlight,oomKill\n'
+                        '2026-12-11T20:00:00Z,chat,7,1024,1048576,2,1,1,0\n'
+                        '2026-12-11T12:00:10-08:00,chat,7,3072,2097152,5,3,2,1\n')
+        timeline = self.tmp / 'mapped.csv'
         output = self.report(path, '--field', 'ts=when', '--field', 'service=app',
-                             '--field', 'rss=kb', '--units', 'KiB')
+                             '--field', 'rss=kb', '--field', 'cgCurrent=cgroup_kb',
+                             '--units', 'KiB', '--timeline', timeline)
         self.assertIn('PID reuse', output)
         self.assertIn('chat pid=7 n=2', output)
         self.assertIn('delta 2.0', output)
+        self.assertIn('cgCurrent 1024.0->2048.0', output)
+        self.assertIn('requests change 3 (last 5)', output)
+        self.assertIn('roundRequests change 2 (last 3)', output)
+        self.assertIn('oomKill change 1 (last 1)', output)
+        rows = list(csv.DictReader(timeline.read_text().splitlines()))
+        self.assertEqual([int(row['inFlight']) for row in rows], [1, 2])
+        self.assertEqual([int(row['cgCurrent']) for row in rows], [1073741824, 2147483648])
+
+    def test_memory_fields_and_counters_scale(self):
+        memory_fields = ('rss', 'heapUsed', 'external', 'arrayBuffers',
+                         'oldSpace', 'swap', 'cgCurrent')
+        counters = ('roundRequests', 'requests', 'inFlight', 'oomKill')
+        for scale in (1, 1024, memory.MIB):
+            with self.subTest(scale=scale):
+                _, point = memory.normalize(dict(
+                    service='www', pid=1, ts=1797033600,
+                    **{key: 3 for key in memory_fields + counters}), scale)
+                self.assertEqual({key: point[key] for key in memory_fields},
+                                 {key: 3 * scale for key in memory_fields})
+                self.assertEqual({key: point[key] for key in counters},
+                                 {key: 3 for key in counters})
+
+    def test_compact_timezone_normalized_before_parser(self):
+        # Python 3.9/3.10 only accept offsets emitted by isoformat().
+        for compact, canonical in (
+            ('2026-12-11T12:05:40+0000', '2026-12-11T12:05:40+00:00'),
+            ('2026-12-11T12:05:40Z', '2026-12-11T12:05:40+00:00'),
+            ('2026-12-11T12:05:40.123-0830', '2026-12-11T12:05:40.123-08:30'),
+            ('2026-12-11T12:05:40+0530', '2026-12-11T12:05:40+05:30'),
+            ('2026-12-11T12:05:40+05:30', '2026-12-11T12:05:40+05:30'),
+        ):
+            with self.subTest(compact=compact):
+                expected = memory.timestamp(canonical)
+                with patch.object(memory.dt, 'datetime', wraps=memory.dt.datetime) as parser:
+                    self.assertEqual(memory.timestamp(compact), expected)
+                    parser.fromisoformat.assert_called_once_with(canonical)
+        with self.assertRaises(ValueError):
+            memory.timestamp('2026-12-11T12:05:40')
 
     def test_reject_empty_input(self):
         path = self.tmp / 'no.log'
@@ -102,6 +144,7 @@ class MemoryTests(unittest.TestCase):
         output = self.report(path, '--kernel', journal)
         self.assertIn('recent host sample=www', output)
         self.assertIn('recent host sample=unknown', output)
+        self.assertIn('Matched timestamped OOM kills 2.', output)
         self.assertNotIn('SECRET', output)
         self.assertIn('minima by third 120.0 / 124.0 / 128.0', output)
 

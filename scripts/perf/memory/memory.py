@@ -17,6 +17,7 @@ ROLES = {'www', 'games', 'chat', 'mongod', 'redis-server', 'nginx', 'pm2',
          'node', 'python', 'other', 'docker', 'activity-report'}
 FIELDS = ('rss', 'heapUsed', 'external', 'arrayBuffers', 'oldSpace', 'swap',
           'roundRequests', 'requests', 'inFlight', 'cgCurrent', 'oomKill')
+BYTE_FIELDS = {'rss', 'heapUsed', 'external', 'arrayBuffers', 'oldSpace', 'swap', 'cgCurrent'}
 
 
 def read(path):
@@ -173,7 +174,10 @@ def timestamp(value):
             raise ValueError('invalid time')
         result = int(n if n >= 1e11 else n * 1000)
     except ValueError:
-        stamp = dt.datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+        # journalctl short-iso uses compact offsets, rejected by Python 3.9/3.10.
+        iso = re.sub(r'([+-][0-9]{2})([0-9]{2})\Z', r'\1:\2',
+                     str(value).replace('Z', '+00:00'))
+        stamp = dt.datetime.fromisoformat(iso)
         if stamp.tzinfo is None:
             raise ValueError('timestamps need a timezone')
         result = int(stamp.timestamp() * 1000)
@@ -221,7 +225,7 @@ def normalize(row, scale):
         value = float(row[key])
         if value < 0 or not math.isfinite(value):
             raise ValueError
-        point[key] = int(value * (scale if key in FIELDS[:6] else 1))
+        point[key] = int(value * (scale if key in BYTE_FIELDS else 1))
     if 'rss' not in point:
         raise ValueError
     return (service, pid, run), point
