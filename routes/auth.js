@@ -316,10 +316,12 @@ router.post("/guest", async function (req, res) {
         return;
       }
 
-      if (!preparedFingerprint) {
+      if (!preparedFingerprint || preparedFingerprint.componentStatus !== "verified") {
         const missing = rawFingerprint == null || rawFingerprint === "";
         await recordGuest("blocked-fingerprint", {
-          fingerprint: missing ? "absent" : "invalid",
+          fingerprint: !preparedFingerprint
+            ? (missing ? "absent" : "invalid")
+            : "unverified",
         });
         res.status(400);
         res.send("Could not verify this device. Refresh the page and try again.");
@@ -830,7 +832,7 @@ async function authSuccess(req, uid, email, discordProfile, fingerprint, provide
         guest: true,
         deleted: false,
       })
-        .select("id tutorialCompleted tutorialCompletedAt")
+        .select("id name nameLocked tutorialCompleted tutorialCompletedAt")
         .lean();
       if (sessionGuest) id = null;
     }
@@ -1031,6 +1033,12 @@ async function authSuccess(req, uid, email, discordProfile, fingerprint, provide
           !routeUtils.usernameRegex.test(name)) {
         return { nameError: "Choose a valid username." };
       }
+      if (sessionGuest?.nameLocked && name !== sessionGuest.name) {
+        return {
+          nameError:
+            "Your username is locked by a moderator. Please contact a moderator to change it.",
+        };
+      }
       const taken = { nameError: "That username is taken. Try another one." };
       const takenQuery = { name: new RegExp(`^${routeUtils.escapeRegExp(name)}$`, "i") };
       // A guest keeps their own name when converting to a full account.
@@ -1068,12 +1076,24 @@ async function authSuccess(req, uid, email, discordProfile, fingerprint, provide
           const addOps = {};
           if (ips.length) addOps.ip = { $each: ips };
           if (Object.keys(addOps).length) update.$addToSet = addOps;
-          user = await models.User.findOneAndUpdate(
-            { id: sessionGuest.id, guest: true, deleted: false },
-            update,
-            { new: true }
-          );
-          if (!user) return;
+          const guestFilter = {
+            id: sessionGuest.id,
+            guest: true,
+            deleted: false,
+          };
+          if (name !== sessionGuest.name) guestFilter.nameLocked = { $ne: true };
+          user = await models.User.findOneAndUpdate(guestFilter, update, {
+            new: true,
+          });
+          if (!user) {
+            if (name !== sessionGuest.name) {
+              return {
+                nameError:
+                  "Your username is locked by a moderator. Please contact a moderator to change it.",
+              };
+            }
+            return;
+          }
           id = user.id;
           if (storedFingerprint) await storeFingerprintRecord(id, storedFingerprint);
         } else {
